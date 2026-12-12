@@ -338,7 +338,6 @@ macro_rules! bag {
     ) => {
         {
             let mut loot = Lootr::new();
-            loot.add(Item::named("test"));
 
             $( // for each $b1
                 let mut b1 = Lootr::new();

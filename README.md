@@ -288,7 +288,6 @@ println!("{}", loot);
 
 ```ignore
 ROOT
- ├─ test{}
  ├─ Armors
  │  ├─ Shirt{defense="0",desc="A simple shirt"}
  │  ├─ HeavyArmor

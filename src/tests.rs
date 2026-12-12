@@ -103,7 +103,7 @@ mod tests {
         };
 
         println!("{}", loot);
-        assert_eq!(loot.all_count(), 29);
+        assert_eq!(loot.all_count(), 28);
     }
 
     #[test]
