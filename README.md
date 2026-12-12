@@ -29,7 +29,7 @@ ROOT
 
 Then, a collection of Drops describe how items are yield from a loot action.
 
-```ignore
+```text
 equipment: .5 chances, stack of 1
 equipment: .2 chances, stack of 2
 equipment: .1 chances, stack of 2
@@ -304,7 +304,7 @@ let loot = bag! {
 println!("{}", loot);
 ```
 
-```ignore
+```text
 ROOT
  ├─ Armors
  │  ├─ Shirt{defense="0",desc="A simple shirt"}

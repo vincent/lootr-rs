@@ -358,19 +358,106 @@ impl<'a> Lootr<'a> {
     }
 }
 
+/// Build an [`Item`](crate::item::Item) named after the given string.
+///
+/// Shorthand for [`Item::named`](crate::item::Item::named).
+///
+/// ```
+/// use lootr::a;
+///
+/// let item = a!("Berries");
+/// assert_eq!(item.name, "Berries");
+/// ```
 #[macro_export]
 macro_rules! a {
     ( $x:expr ) => {
-        Item::name($x)
+        $crate::item::Item::named($x)
     };
 }
 
+/// Build a [`Lootr`] tree declaratively.
+///
+/// # Syntax
+///
+/// A branch starts with `@Name`, followed by its items and nested branches,
+/// and is closed by a single `.`.
+///
+/// An item is an identifier followed by any number of `key="value"`
+/// properties, and terminated by a comma. Items must be declared before
+/// nested branches at each level. Branches can be nested up to three levels.
+///
+/// ```text
+/// bag! {
+///     @Branch
+///         Item key="value" other="value",
+///         Other,
+///         @Nested
+///             Deep key="value",
+///             .
+///         .
+/// }
+/// ```
+///
+/// Item and branch names are taken from the identifiers as written, and
+/// property values are stored as strings, using `stringify!` on the value
+/// expression as written (string literals keep their quotes).
+///
+/// # Examples
+///
+/// ```
+/// use lootr::bag;
+///
+/// let loot = bag! {
+///     @Weapons
+///         Knife attack="1" desc="A simple knife",
+///         @Swords
+///             ShortSword attack="10" critical="5",
+///             LongSword attack="15" critical="10",
+///             .
+///         .
+///     @Armors
+///         Shirt defense="0",
+///         .
+/// };
+///
+/// assert_eq!(loot.all_count(), 4);
+/// assert_eq!(loot.branch("Weapons").unwrap().self_count(), 1);
+/// assert_eq!(loot.branch("Weapons/Swords").unwrap().self_count(), 2);
+///
+/// let knife = &loot.branch("Weapons").unwrap().items()[0];
+/// assert_eq!(knife.name, "Knife");
+/// // values are stored with `stringify!`, so string literals keep their quotes
+/// assert_eq!(knife.get_prop("attack"), Some("\"1\""));
+/// ```
+///
+/// Three levels of nesting are supported:
+///
+/// ```
+/// use lootr::bag;
+///
+/// let loot = bag! {
+///     @Equipment
+///         @Leather
+///             @Dyed
+///                 RedJacket,
+///                 .
+///             .
+///         .
+/// };
+///
+/// assert_eq!(loot.branch("Equipment/Leather/Dyed").unwrap().self_count(), 1);
+/// ```
+///
+/// An empty `bag!` is an empty [`Lootr`]:
+///
+/// ```
+/// use lootr::bag;
+///
+/// let loot = bag! {};
+/// assert_eq!(loot.all_count(), 0);
+/// ```
 #[macro_export]
 macro_rules! bag {
-
-    // ($(@ $b1:ident $($i1:ident $($a1:ident = $v1:expr) *;),* $(@$tail:meta |),* |)*) => {
-    // ($(@ $branch:ident $($item:ident $($a1:ident = $v1:expr) *,);* |)*) => { // OK
-    // ($(@ $branch:ident $($item:ident $($a1:ident = $v1:expr) *,);* $(@ $b2:ident $($i2:ident $($a2:ident = $v2:expr) *,);* |)* |)*) => { // OK
     ($
         (@ $b1:ident $($i1:ident $($a1:ident = $v1:expr) *,)*
             $(@ $b2:ident $($i2:ident $($a2:ident = $v2:expr) *,)*
@@ -380,13 +467,13 @@ macro_rules! bag {
         .)*
     ) => {
         {
-            let mut loot = Lootr::new();
+            let mut loot = $crate::Lootr::new();
 
             $( // for each $b1
-                let mut b1 = Lootr::new();
+                let mut b1 = $crate::Lootr::new();
 
                 $( // for each $i1
-                    let mut i1 = Item::named(stringify!($i1));
+                    let mut i1 = $crate::item::Item::named(stringify!($i1));
                     $( // for each $a1
                         i1.set_prop(stringify!($a1), stringify!($v1));
                     )*
@@ -394,10 +481,10 @@ macro_rules! bag {
                 )*
 
                 $( // for each $b2
-                    let mut b2 = Lootr::new();
+                    let mut b2 = $crate::Lootr::new();
 
                     $( // for each $i1
-                        let mut i2 = Item::named(stringify!($i2));
+                        let mut i2 = $crate::item::Item::named(stringify!($i2));
                         $( // for each $a1
                             i2.set_prop(stringify!($a2), stringify!($v2));
                         )*
@@ -405,11 +492,11 @@ macro_rules! bag {
                     )*
 
                     $( // for each $b3
-                        let mut b3 = Lootr::new();
+                        let mut b3 = $crate::Lootr::new();
 
                         $( // for each $i3
 
-                            let mut i3 = Item::named(stringify!($i3));
+                            let mut i3 = $crate::item::Item::named(stringify!($i3));
                             $( // for each $a3
                                 i3.set_prop(stringify!($a3), stringify!($v3));
                             )*
@@ -427,7 +514,4 @@ macro_rules! bag {
         }
     };
 
-    ($e:expr, $($es:expr),+) => {
-        println("recursiooooooonnnn !!");
-    };
 }
