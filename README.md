@@ -29,7 +29,7 @@ ROOT
 
 Then, a collection of Drops describe how items are yield from a loot action.
 
-```ignore
+```text
 equipment: .5 chances, stack of 1
 equipment: .2 chances, stack of 2
 equipment: .1 chances, stack of 2
@@ -157,9 +157,27 @@ let drops = [
 ];
 
 // Loot your reward from a dead monster
-let rewards = loot.loot(&drops);
+let rewards = loot.loot(&drops).unwrap();
 
 // rewards = [ "Berries", "Plates", "Uzi", "Uzi", "Staff" ]
+```
+
+Error handling
+=====
+
+Operations that target a branch by path (`add_in`, `branch`, `branch_mut`, `roll`,
+`roll_seeded`, `loot`, `loot_seeded`) return a `Result<_, LootrError>` instead of panicking
+when the path does not exist.
+
+```rust
+use lootr::{Lootr, LootrError, item::Item};
+
+let mut loot = Lootr::new();
+
+assert_eq!(
+    loot.add_in(Item::a("Staff"), "weapons").err(),
+    Some(LootrError::BranchNotFound("weapons".to_string()))
+);
 ```
 
 Seeded RNG
@@ -181,8 +199,8 @@ use rand::SeedableRng;
 
     let rng = &mut ChaCha20Rng::seed_from_u64(123);
 
-    loot.loot_seeded(&drops, rng);
-    loot.loot_seeded(&drops, rng);
+    loot.loot_seeded(&drops, rng).unwrap();
+    loot.loot_seeded(&drops, rng).unwrap();
     // ...
 
     // Will always loot Boots, then Socks, then Socks, then Boots ..
@@ -214,7 +232,7 @@ loot.add_modifier(with_strength);
 
 let drops = [DropBuilder::new().modify().build()];
 
-let rewards = loot.loot(&drops);
+let rewards = loot.loot(&drops).unwrap();
 
 // rewards = [ crown{strength=10} ]
 ```
@@ -286,9 +304,8 @@ let loot = bag! {
 println!("{}", loot);
 ```
 
-```ignore
+```text
 ROOT
- ├─ test{}
  ├─ Armors
  │  ├─ Shirt{defense="0",desc="A simple shirt"}
  │  ├─ HeavyArmor

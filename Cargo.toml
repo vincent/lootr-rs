@@ -2,17 +2,19 @@
 name = "lootr"
 description = "A simple RPG-like looting system"
 version = "0.7.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.85"
 authors = ["Vincent Lark <vincent.lark@gmail.com>"]
 license = "MIT OR Apache-2.0"
-homepage = "https://github.com/vincent/lootr-rs/"
 repository = "https://github.com/vincent/lootr-rs/"
 documentation = "https://docs.rs/lootr"
 readme = "README.md"
+keywords = ["loot", "rpg", "gamedev", "random", "game"]
+categories = ["game-development", "algorithms"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-rand = "0.8.5"
-rand_chacha = "0.3.1"
+rand = "0.9"
+rand_chacha = "0.9"
 ascii_tree = "0.1.1"
