@@ -29,6 +29,12 @@ pub struct Lootr<'a> {
     modifiers: Vec<Modifier>,
 }
 
+impl<'a> Default for Lootr<'a> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<'a> fmt::Display for Lootr<'a> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write_tree(f, &self.fmt_node("ROOT"))
