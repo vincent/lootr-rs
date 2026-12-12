@@ -4,7 +4,7 @@ mod tests {
         bag,
         drops::{Drop, DropBuilder},
         item::Props,
-        Item, Lootr, ROOT,
+        Item, Lootr, LootrError, ROOT,
     };
     use rand::SeedableRng;
     use rand_chacha::ChaCha20Rng;
@@ -184,7 +184,7 @@ mod tests {
         let loot = stuffed();
 
         assert_eq!(
-            loot.roll(ROOT, 0, 1.0).unwrap().name,
+            loot.roll(ROOT, 0, 1.0).unwrap().unwrap().name,
             "Staff",
             "Should return the only element of root"
         );
@@ -214,6 +214,7 @@ mod tests {
                     1.0,
                     &mut ChaCha20Rng::seed_from_u64(123 * i),
                 )
+                .unwrap()
                 .unwrap();
 
             (1..9).for_each(|_| {
@@ -225,6 +226,7 @@ mod tests {
                         1.0,
                         &mut ChaCha20Rng::seed_from_u64(123 * i),
                     )
+                    .unwrap()
                     .unwrap();
 
                 assert_eq!(
@@ -238,7 +240,7 @@ mod tests {
     #[test]
     fn success_roll_any_depth1() {
         let loot = stuffed();
-        let picked = loot.roll(ROOT, 1, 1.0).unwrap();
+        let picked = loot.roll(ROOT, 1, 1.0).unwrap().unwrap();
 
         let expected = ["Staff", "Bat", "Uzi", "Gloves", "Boots"];
         assert_eq!(
@@ -251,7 +253,10 @@ mod tests {
     #[test]
     fn success_roll_any_depth1_branched() {
         let loot = stuffed();
-        let picked = loot.roll(Some("/equipment/leather"), 0, 1.0).unwrap();
+        let picked = loot
+            .roll(Some("/equipment/leather"), 0, 1.0)
+            .unwrap()
+            .unwrap();
 
         let expected = ["Jacket", "Pads"];
         assert_eq!(
@@ -277,7 +282,7 @@ mod tests {
             DropBuilder::new().path("weapons").luck(1.0).build(),
         ];
 
-        let rewards = loot.loot(&drops);
+        let rewards = loot.loot(&drops).unwrap();
 
         assert_eq!(rewards.len() >= 3, true, "Should reward at least 3 items");
     }
@@ -307,7 +312,7 @@ mod tests {
         let mut overall_rewards = HashMap::<&'static str, i32>::new();
 
         (0..rolls).for_each(|_| {
-            loot.loot(&drops).iter().for_each(|r| {
+            loot.loot(&drops).unwrap().iter().for_each(|r| {
                 let current = match overall_rewards.get(r.name) {
                     Some(number) => number.clone(),
                     None => 0,
@@ -376,11 +381,15 @@ mod tests {
             DropBuilder::new().path("weapons").anydepth().build(),
         ];
 
-        let rewards = loot.loot_seeded(&drops, &mut ChaCha20Rng::seed_from_u64(123));
+        let rewards = loot
+            .loot_seeded(&drops, &mut ChaCha20Rng::seed_from_u64(123))
+            .unwrap();
 
         (0..10).for_each(|_| {
             let nloot = stuffed();
-            let nrewards = nloot.loot_seeded(&drops, &mut ChaCha20Rng::seed_from_u64(123));
+            let nrewards = nloot
+                .loot_seeded(&drops, &mut ChaCha20Rng::seed_from_u64(123))
+                .unwrap();
 
             nrewards.iter().enumerate().for_each(|(i, r)| {
                 assert_eq!(
@@ -402,22 +411,24 @@ mod tests {
 
         loot.add_modifier(with_strength).add(Item::a("crown"));
 
-        let picked = loot.loot(&[
-            Drop {
-                path: ROOT,
-                luck: 1.0,
-                depth: 1,
-                stack: 1..=1,
-                modify: false,
-            },
-            Drop {
-                path: ROOT,
-                luck: 1.0,
-                depth: 1,
-                stack: 1..=1,
-                modify: true,
-            },
-        ]);
+        let picked = loot
+            .loot(&[
+                Drop {
+                    path: ROOT,
+                    luck: 1.0,
+                    depth: 1,
+                    stack: 1..=1,
+                    modify: false,
+                },
+                Drop {
+                    path: ROOT,
+                    luck: 1.0,
+                    depth: 1,
+                    stack: 1..=1,
+                    modify: true,
+                },
+            ])
+            .unwrap();
 
         let first = &picked.first().unwrap().clone();
         let last = &picked.last().unwrap().clone();
@@ -430,6 +441,67 @@ mod tests {
 
     ////////////////////////////////////////////////////
 
+    #[test]
+    fn error_branch_missing() {
+        let loot = stuffed();
+        assert_eq!(
+            loot.branch("nope").err(),
+            Some(LootrError::BranchNotFound("nope".to_string()))
+        );
+        assert!(loot.branch("equipment/nope").is_err());
+        assert!(loot.branch("nope/leather").is_err());
+        assert!(loot.branch("/").is_err());
+        assert!(loot.branch("").is_err());
+        assert!(loot.branch("equipment/leather").is_ok());
+    }
+
+    #[test]
+    fn error_branch_mut_missing() {
+        let mut loot = stuffed();
+        assert!(loot.branch_mut("nope").is_err());
+        assert!(loot.branch_mut("equipment/nope/deeper").is_err());
+        assert!(loot.branch_mut("equipment/leather").is_ok());
+    }
+
+    #[test]
+    fn error_add_in_missing() {
+        let mut loot = stuffed();
+        let before = loot.all_count();
+        let err = loot.add_in(Item::an("Uzi"), "nope/nested").err();
+        assert_eq!(
+            err,
+            Some(LootrError::BranchNotFound("nope/nested".to_string()))
+        );
+        assert_eq!(loot.all_count(), before);
+    }
+
+    #[test]
+    fn error_roll_missing_path() {
+        let loot = stuffed();
+        assert!(loot.roll(Some("nope"), 1, 1.0).is_err());
+        assert!(loot
+            .roll_seeded(
+                Some("equipment/nope"),
+                1,
+                1.0,
+                &mut ChaCha20Rng::seed_from_u64(1)
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn error_loot_missing_path() {
+        let loot = stuffed();
+        let drops = [DropBuilder::new().path("nope").build()];
+        assert!(loot.loot(&drops).is_err());
+    }
+
+    #[test]
+    fn error_display() {
+        let err = LootrError::BranchNotFound("a/b".to_string());
+        assert_eq!(err.to_string(), "this branch does not exist: a/b");
+        let _: &dyn std::error::Error = &err;
+    }
     fn stuffed<'a>() -> Lootr<'a> {
         let mut loot = Lootr::from(vec![Item::a("Staff")]);
 

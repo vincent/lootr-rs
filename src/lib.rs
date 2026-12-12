@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod drops;
+pub mod error;
 pub mod item;
 mod tests;
 
@@ -8,9 +9,11 @@ use ascii_tree::{
     write_tree,
     Tree::{Leaf, Node},
 };
-use rand::{Rng, SeedableRng, seq::IndexedRandom};
+use rand::{seq::IndexedRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha20Rng;
 use std::{collections::BTreeMap, fmt};
+
+pub use crate::error::LootrError;
 
 use crate::{
     drops::Drop,
@@ -57,7 +60,7 @@ impl<'a> Lootr<'a> {
 
     /// Return this lootbag items (at this level)
     ///
-    pub fn items(&self) -> &Vec<Item> {
+    pub fn items(&self) -> &Vec<Item<'a>> {
         &self.items
     }
 
@@ -85,65 +88,87 @@ impl<'a> Lootr<'a> {
 
     /// Add an item in the given branch
     ///
-    /// Returns the current lootbag
+    /// Returns the current lootbag, or [`LootrError::BranchNotFound`]
+    /// if the path does not exist.
     ///
-    pub fn add_in(&mut self, item: Item<'a>, path: &'a str) -> &mut Self {
-        match self.branch_mut(path) {
-            None => panic!("this path does not exist"),
-            Some(branch) => branch.add(item),
-        };
+    /// ```
+    /// use lootr::{Lootr, item::Item};
+    ///
+    /// let mut loot = Lootr::new();
+    /// loot.add_branch("weapons", Lootr::new());
+    ///
+    /// loot.add_in(Item::an("Uzi"), "weapons").unwrap();
+    /// assert_eq!(loot.all_count(), 1);
+    ///
+    /// assert!(loot.add_in(Item::an("Uzi"), "missing").is_err());
+    /// ```
+    pub fn add_in(&mut self, item: Item<'a>, path: &str) -> Result<&mut Self, LootrError> {
+        self.branch_mut(path)?.add(item);
 
-        self
+        Ok(self)
     }
 
-    /// Returns the branch at the given path.
+    /// Returns a mutable reference to the branch at the given path.
     ///
-    pub fn branch_mut(&mut self, path: &'a str) -> Option<&mut Lootr<'a>> {
+    /// Returns [`LootrError::BranchNotFound`] if the branch does not exist.
+    ///
+    /// ```
+    /// use lootr::{Lootr, LootrError};
+    ///
+    /// let mut loot = Lootr::new();
+    /// loot.add_branch("weapons", Lootr::new());
+    ///
+    /// assert!(loot.branch_mut("weapons").is_ok());
+    /// assert_eq!(
+    ///     loot.branch_mut("armor").err(),
+    ///     Some(LootrError::BranchNotFound("armor".to_string()))
+    /// );
+    /// ```
+    pub fn branch_mut(&mut self, path: &str) -> Result<&mut Lootr<'a>, LootrError> {
         let cname = path.trim_matches(SEPARATOR);
-
-        // simple case
-        if self.branchs.contains_key(&cname) {
-            return self.branchs.get_mut(&cname);
+        if cname.is_empty() {
+            return Err(LootrError::BranchNotFound(path.to_string()));
         }
 
-        if !cname.contains(SEPARATOR) {
-            return None;
+        let mut current = self;
+        for segment in cname.split(SEPARATOR) {
+            current = current
+                .branchs
+                .get_mut(segment)
+                .ok_or_else(|| LootrError::BranchNotFound(path.to_string()))?;
         }
 
-        // segmented path
-        let leaf = path
-            .trim_matches(SEPARATOR)
-            .split(SEPARATOR)
-            .fold(self, |acc, s| acc.branch_mut(s).unwrap());
-
-        Some(leaf)
+        Ok(current)
     }
 
-    /// Returns the branch at the given path.
-    /// If the branch does not exit yet, `None` is returned
+    /// Returns a reference to the branch at the given path.
     ///
-    pub fn branch(&self, path: &'a str) -> Option<&Lootr<'a>> {
+    /// Returns [`LootrError::BranchNotFound`] if the branch does not exist.
+    ///
+    /// ```
+    /// use lootr::{Lootr, item::Item};
+    ///
+    /// let mut loot = Lootr::new();
+    /// loot.add_branch("weapons", Lootr::from(vec![Item::an("Uzi")]));
+    ///
+    /// assert_eq!(loot.branch("weapons").unwrap().self_count(), 1);
+    /// assert!(loot.branch("weapons/deadly").is_err());
+    /// ```
+    pub fn branch(&self, path: &str) -> Result<&Lootr<'a>, LootrError> {
         let cname = path.trim_matches(SEPARATOR);
-
-        // simple case
-        if self.branchs.contains_key(&cname) {
-            return self.branchs.get(&cname);
+        if cname.is_empty() {
+            return Err(LootrError::BranchNotFound(path.to_string()));
         }
 
-        if !cname.contains(SEPARATOR) {
-            return None;
+        let mut current = self;
+        for segment in cname.split(SEPARATOR) {
+            current = current
+                .branchs
+                .get(segment)
+                .ok_or_else(|| LootrError::BranchNotFound(path.to_string()))?;
         }
 
-        // segmented path
-        let leaf = path
-            .trim_matches(SEPARATOR)
-            .split(SEPARATOR)
-            .fold(self, |acc, s| match acc.branch(s) {
-                Some(branch) => branch,
-                _ => panic!("this branch does not exist: {s}"),
-            });
-
-        Some(leaf)
+        Ok(current)
     }
 
     /// Add a branch, return self (the owner)
@@ -155,7 +180,7 @@ impl<'a> Lootr<'a> {
 
     /// Return all items in the current and nested branchs
     ///
-    pub fn all_items(&self) -> Vec<Item> {
+    pub fn all_items(&self) -> Vec<Item<'a>> {
         let mut bag = vec![];
 
         bag.append(&mut self.items.clone());
@@ -176,14 +201,25 @@ impl<'a> Lootr<'a> {
 
     /// Pick a random item from the specified branch
     ///
-    /// Returns `Some(Item)` or `None`
+    /// Returns `Ok(Some(Item))`, `Ok(None)` if nothing was picked, or
+    /// [`LootrError::BranchNotFound`] if `catalog_path` does not exist.
     ///
+    /// ```
+    /// use lootr::{Lootr, ROOT, item::Item};
+    ///
+    /// let loot = Lootr::from(vec![Item::a("Staff")]);
+    ///
+    /// let item = loot.roll(ROOT, 0, 1.0).unwrap();
+    /// assert_eq!(item.unwrap().name, "Staff");
+    ///
+    /// assert!(loot.roll(Some("missing"), 0, 1.0).is_err());
+    /// ```
     pub fn roll(
         &self,
-        catalog_path: Option<&'a str>,
+        catalog_path: Option<&str>,
         nesting: i16,
         threshold: f32,
-    ) -> Option<&Item> {
+    ) -> Result<Option<&Item<'a>>, LootrError> {
         self.roll_seeded(
             catalog_path,
             nesting,
@@ -194,60 +230,61 @@ impl<'a> Lootr<'a> {
 
     /// Pick a random item from the specified branch, given a PRNG
     ///
-    /// Returns `Some(Item)` or `None`
+    /// Returns `Ok(Some(Item))`, `Ok(None)` if nothing was picked, or
+    /// [`LootrError::BranchNotFound`] if `catalog_path` does not exist.
     ///
     pub fn roll_seeded<R>(
         &self,
-        catalog_path: Option<&'a str>,
+        catalog_path: Option<&str>,
         nesting: i16,
         threshold: f32,
         rng: &mut R,
-    ) -> Option<&Item<'a>>
+    ) -> Result<Option<&Item<'a>>, LootrError>
     where
         R: Rng + ?Sized,
     {
         let branch = match catalog_path {
             None => self,
-            Some(path) => self.branch(path).unwrap(),
+            Some(path) => self.branch(path)?,
         };
 
-        branch.random_pick(nesting, threshold, rng)
+        Ok(branch.random_pick(nesting, threshold, rng))
     }
 
     /// Pick a random item anywhere in that branch
     ///
     /// Returns `Some(Item)` or `None`
     ///
-    pub fn roll_any(&self) -> Option<&Item> {
-        self.roll_seeded(ROOT, i16::MAX, 1.0, &mut ChaCha20Rng::from_os_rng())
+    pub fn roll_any(&self) -> Option<&Item<'a>> {
+        self.random_pick(i16::MAX, 1.0, &mut ChaCha20Rng::from_os_rng())
     }
 
     /// Roll against a looting table
     ///
-    /// Returns a vec of Item
+    /// Returns a vec of Item, or [`LootrError::BranchNotFound`] if a
+    /// drop targets a path that does not exist.
     ///
-    pub fn loot(&self, drops: &[Drop]) -> Vec<Item> {
+    pub fn loot(&self, drops: &[Drop]) -> Result<Vec<Item<'a>>, LootrError> {
         self.loot_seeded(drops, &mut ChaCha20Rng::from_os_rng())
     }
 
     /// Roll against a looting table, given a PRNG
     ///
-    /// Returns a vec of Item
+    /// Returns a vec of Item, or [`LootrError::BranchNotFound`] if a
+    /// drop targets a path that does not exist.
     ///
-    pub fn loot_seeded<R>(&self, drops: &[Drop], rng: &mut R) -> Vec<Item>
+    pub fn loot_seeded<R>(&self, drops: &[Drop], rng: &mut R) -> Result<Vec<Item<'a>>, LootrError>
     where
         R: Rng + ?Sized,
     {
         let mut rewards: Vec<Item> = vec![];
 
         for d in drops {
-            let item = self.roll_seeded(d.path, d.depth, d.luck, rng);
-
-            if item.is_none() {
+            let Some(item) = self.roll_seeded(d.path, d.depth, d.luck, rng)? else {
                 continue;
-            }
+            };
 
-            let citem: Item = item.unwrap().clone();
+            let citem: Item = item.clone();
             let stack_max = rng.random_range(d.stack.clone());
 
             rewards.append(
@@ -264,7 +301,7 @@ impl<'a> Lootr<'a> {
             );
         }
 
-        rewards
+        Ok(rewards)
     }
 
     fn random_pick<R>(&self, nesting: i16, threshold: f32, rng: &mut R) -> Option<&Item<'a>>
