@@ -1,10 +1,9 @@
 #[cfg(test)]
 mod tests {
     use crate::{
-        bag,
+        Item, Lootr, LootrError, ROOT, bag,
         drops::{Drop, DropBuilder},
         item::Props,
-        Item, Lootr, LootrError, ROOT,
     };
     use rand::SeedableRng;
     use rand_chacha::ChaCha20Rng;
@@ -479,14 +478,15 @@ mod tests {
     fn error_roll_missing_path() {
         let loot = stuffed();
         assert!(loot.roll(Some("nope"), 1, 1.0).is_err());
-        assert!(loot
-            .roll_seeded(
+        assert!(
+            loot.roll_seeded(
                 Some("equipment/nope"),
                 1,
                 1.0,
                 &mut ChaCha20Rng::seed_from_u64(1)
             )
-            .is_err());
+            .is_err()
+        );
     }
 
     #[test]

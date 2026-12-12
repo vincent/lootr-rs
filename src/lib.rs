@@ -6,10 +6,10 @@ pub mod item;
 mod tests;
 
 use ascii_tree::{
-    write_tree,
     Tree::{Leaf, Node},
+    write_tree,
 };
-use rand::{seq::IndexedRandom, Rng, SeedableRng};
+use rand::{Rng, SeedableRng, seq::IndexedRandom};
 use rand_chacha::ChaCha20Rng;
 use std::{collections::BTreeMap, fmt};
 
@@ -370,7 +370,7 @@ impl<'a> Lootr<'a> {
 /// ```
 #[macro_export]
 macro_rules! a {
-    ( $x:expr ) => {
+    ( $x:expr_2021 ) => {
         $crate::item::Item::named($x)
     };
 }
@@ -459,9 +459,9 @@ macro_rules! a {
 #[macro_export]
 macro_rules! bag {
     ($
-        (@ $b1:ident $($i1:ident $($a1:ident = $v1:expr) *,)*
-            $(@ $b2:ident $($i2:ident $($a2:ident = $v2:expr) *,)*
-                $(@ $b3:ident $($i3:ident $($a3:ident = $v3:expr) *,)*
+        (@ $b1:ident $($i1:ident $($a1:ident = $v1:expr_2021) *,)*
+            $(@ $b2:ident $($i2:ident $($a2:ident = $v2:expr_2021) *,)*
+                $(@ $b3:ident $($i3:ident $($a3:ident = $v3:expr_2021) *,)*
                 .)*
             .)*
         .)*

@@ -10,7 +10,7 @@
 
 use std::{
     collections::HashMap,
-    fmt::{self, format, Display},
+    fmt::{self, Display, format},
 };
 
 /// Holds the item properties in an `HashMap<&str, &str>`.
