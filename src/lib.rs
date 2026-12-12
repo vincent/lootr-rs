@@ -8,7 +8,7 @@ use ascii_tree::{
     write_tree,
     Tree::{Leaf, Node},
 };
-use rand::{seq::SliceRandom, Rng, SeedableRng};
+use rand::{Rng, SeedableRng, seq::IndexedRandom};
 use rand_chacha::ChaCha20Rng;
 use std::{collections::BTreeMap, fmt};
 
@@ -188,7 +188,7 @@ impl<'a> Lootr<'a> {
             catalog_path,
             nesting,
             threshold,
-            &mut ChaCha20Rng::from_entropy(),
+            &mut ChaCha20Rng::from_os_rng(),
         )
     }
 
@@ -219,7 +219,7 @@ impl<'a> Lootr<'a> {
     /// Returns `Some(Item)` or `None`
     ///
     pub fn roll_any(&self) -> Option<&Item> {
-        self.roll_seeded(ROOT, i16::MAX, 1.0, &mut ChaCha20Rng::from_entropy())
+        self.roll_seeded(ROOT, i16::MAX, 1.0, &mut ChaCha20Rng::from_os_rng())
     }
 
     /// Roll against a looting table
@@ -227,7 +227,7 @@ impl<'a> Lootr<'a> {
     /// Returns a vec of Item
     ///
     pub fn loot(&self, drops: &[Drop]) -> Vec<Item> {
-        self.loot_seeded(drops, &mut ChaCha20Rng::from_entropy())
+        self.loot_seeded(drops, &mut ChaCha20Rng::from_os_rng())
     }
 
     /// Roll against a looting table, given a PRNG
@@ -248,7 +248,7 @@ impl<'a> Lootr<'a> {
             }
 
             let citem: Item = item.unwrap().clone();
-            let stack_max = rng.gen_range(d.stack.clone());
+            let stack_max = rng.random_range(d.stack.clone());
 
             rewards.append(
                 &mut (0..stack_max)
@@ -274,13 +274,13 @@ impl<'a> Lootr<'a> {
         let mut bag = vec![];
 
         if let Some(item) = self.items.choose(rng) {
-            if rng.gen::<f32>() < threshold {
+            if rng.random::<f32>() < threshold {
                 bag.push(item);
             }
         }
 
         for b in self.branchs.values() {
-            let decrease: f32 = rng.gen_range(0.0001..1.0);
+            let decrease: f32 = rng.random_range(0.0001..1.0);
             let new_threshold = (threshold * decrease).clamp(0.0, 1.0);
             let new_threshold = (new_threshold * 100.0).round() / 100.0;
 
